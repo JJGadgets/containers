@@ -4,7 +4,7 @@
 ARG VERSION
 
 # Stage 1: Fetch and verify the published bundle.
-FROM docker.io/library/node:24.22.1-trixie-slim@sha256:43b9ba1142b8dcf33fa8f922ca1be85714adc444e0586c7cf7726daaeabc1bea AS package
+FROM docker.io/library/node:24.23.0-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS package
 
 ARG VERSION
 USER 1000:1000
