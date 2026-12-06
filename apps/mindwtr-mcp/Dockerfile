@@ -27,7 +27,7 @@ RUN --network=none set -eu; \
     node --input-type=module -e 'await import("/tmp/mindwtr/dist/index.js")'
 
 # Stage 2: Minimal distroless runtime.
-FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:9eeb7f5887d0e239e78264b06f7f11d2e14be534050481803a9e4728fcdd278e
+FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:205ca5a5517c7c6177471aa27774daa918e87e291796688877eded3b01e3f8b6
 
 ARG VERSION
 WORKDIR /app
