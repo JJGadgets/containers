@@ -2,7 +2,7 @@
 
 ARG UV_VERSION=0.13.6
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
-FROM python:3.12.16-slim
+FROM python:3.15.3-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 
 ARG PIP_VERSION=26.2.2
 # Update the URL and SHA256 together when changing PIP_VERSION.
