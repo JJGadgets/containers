@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Build fully static Musepack SV8 CLI binaries (musl libc) for the target Linux architecture.
 # The single final scratch image includes binaries under /usr/local/bin and license notices.
-ARG ALPINE_VERSION=3.23
+ARG ALPINE_VERSION=3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 ARG CONTEXT=.
 
