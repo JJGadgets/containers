@@ -1,4 +1,4 @@
-FROM docker.io/library/debian:13.6@sha256:fac46bff2e02f51425b6e33b0e1169f55dfb053d83511ca28aa50c09fd5ed7a4
+FROM docker.io/library/debian:13.8@sha256:a6a49c76a9f57125e5351d1fabd20e68b6ee5a0d4a2346dc95e793f240f081c9
 # Define build-time variables
 USER 0:0
 ENV BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
