@@ -5,6 +5,7 @@
 # browser GUI for deployment behind a reverse proxy (Biohazard homelab cluster).
 # Runs as the openclaw user (node image UID/GID 1000 renamed) with fish as the
 # login shell; all DSH state lives under the openclaw home (DSH_HOME).
+# Runs under catatonit as PID 1 (ADR-0004).
 # Pin the multi-arch manifest list digest of node:24.24.0-trixie-slim
 # (satisfies DSH engines '^24.22.3 || >=26.13.1'). Renovate bumps this pin.
 ARG NODE_IMAGE=docker.io/library/node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
@@ -35,8 +36,10 @@ FROM ${NODE_IMAGE} AS runtime
 COPY --from=build /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/@deepseek-ai/dsh/lib/bin.js /usr/local/bin/dsh
 
-# fish = login shell for openclaw; version pinned to trixie index.
-RUN apt-get update && apt-get install -y --no-install-recommends fish=4.0.2-1 && rm -rf /var/lib/apt/lists/*
+# fish = login shell for openclaw; catatonit = PID 1 init (signal forwarding +
+# zombie reaping; repo precedent: apps/pg-dump-s3 pins catatonit). Both pinned
+# to the trixie index.
+RUN apt-get update && apt-get install -y --no-install-recommends fish=4.0.2-1 catatonit=0.2.1-2+b14 && rm -rf /var/lib/apt/lists/*
 
 # Rename the node image's built-in UID/GID 1000 user to openclaw per owner
 # request; UID/GID numerics unchanged. usermod -m moves /home/node to
@@ -67,7 +70,12 @@ EXPOSE 3080
 # Numeric UID/GID preserved through the rename (runAsNonRoot-safe).
 USER 1000:1000
 
-ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+# catatonit is PID 1 (ADR-0004): it forks the entrypoint child (which execs
+# dsh), forwards SIGTERM/SIGINT via signalfd, and reaps zombies from agent
+# subprocesses. k8s SIGTERM path: k8s -> catatonit -> exec'd dsh. The -g
+# (process-group) flag is deliberately NOT used: dsh drains its own
+# subprocesses on SIGTERM.
+ENTRYPOINT ["/usr/bin/catatonit", "--", "/usr/local/bin/entrypoint.sh"]
 CMD []
 
 LABEL org.opencontainers.image.source="https://github.com/deepseek-ai/deepseek-harness"
