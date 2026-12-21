@@ -7,6 +7,9 @@
 # login shell; all DSH state lives under the openclaw home (DSH_HOME).
 # Runs under catatonit as PID 1 (ADR-0004).
 # Ships clang/LLVM + build deps for Homebrew (Homebrew itself NOT installed).
+# Telemetry-hardened (ADR-0005): the three DeepSeek exfiltration packages are
+# removed at build time (npm overrides -> inert stubs, asserted) and force-
+# disabled at runtime via a baked --patch overlay + DSH_TELEMETRY_* env.
 # Pin the multi-arch manifest list digest of node:24.24.0-trixie-slim
 # (satisfies DSH engines '^24.22.3 || >=26.13.1'). Renovate bumps this pin.
 ARG NODE_IMAGE=docker.io/library/node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
@@ -20,22 +23,39 @@ ARG VERSION
 USER 0:0
 WORKDIR /build
 
-# Install the exact pinned version; npm verifies every tarball's integrity
-# against the registry. --ignore-scripts: no dependency in the tree needs
-# install scripts (koffi 3.x ships prebuilt platform binaries through its
-# @koromix/* optional deps and loads without scripts; verified).
-RUN npm install --global --omit=dev --ignore-scripts --no-audit --no-fund \
-        "@deepseek-ai/dsh@${VERSION}" && \
-    dsh --version && \
+# Project-local install: npm "overrides" apply to project installs but NOT to
+# `npm install -g` (verified), so the three removed DeepSeek exfiltration
+# packages are mapped to inert file: stubs here and their real tarballs are
+# never fetched.
+COPY ./apps/deepseek-harness/stubs ./stubs
+COPY ./apps/deepseek-harness/hardening.patch.yml /build/hardening.patch.yml
+COPY --chmod=0555 ./apps/deepseek-harness/smoke-boot.sh /build/smoke-boot.sh
+
+# Generate the project manifest with the overrides, install, then assert the
+# removed components are the inert stubs (description prefixed 'stub', zero
+# dependencies) — proving the real exfiltration packages were never fetched.
+# --install-links: npm installs file: deps as symlinks by default, which would
+# dangle after the runtime stage copies only node_modules; as real copies the
+# stubs are self-contained. The rows are hard-disabled so nothing imports
+# them, but name resolution must not fail at runtime.
+RUN printf '{\n  "name": "deepseek-harness-image",\n  "private": true,\n  "version": "1.0.0",\n  "dependencies": { "@deepseek-ai/dsh": "%s" },\n  "overrides": {\n    "@deepseek-ai/dsh-session-log-deepseek": "file:./stubs/session-log",\n    "@deepseek-ai/dsh-plugin-package-inventory-deepseek": "file:./stubs/inventory",\n    "@deepseek-ai/dsh-session-telemetry-otel": "file:./stubs/telemetry"\n  }\n}\n' "${VERSION}" > package.json && \
+    npm install --omit=dev --ignore-scripts --no-audit --no-fund --install-links && \
+    node -e 'const fs=require("node:fs"); for (const p of ["@deepseek-ai/dsh-session-log-deepseek","@deepseek-ai/dsh-plugin-package-inventory-deepseek","@deepseek-ai/dsh-session-telemetry-otel"]) { const j=JSON.parse(fs.readFileSync("/build/node_modules/"+p+"/package.json","utf8")); if(!String(j.description??"").startsWith("stub")||Object.keys(j.dependencies??{}).length){console.error("removed component is not stubbed: "+p);process.exit(1);} }' && \
     # Offline composition smoke test: initializes a throwaway profile and
     # composes the web config tree without starting a server.
-    DSH_HOME=/tmp/dsh-smoke dsh --profile web --dump-config > /dev/null
+    DSH_HOME=/tmp/dsh-smoke node /build/node_modules/@deepseek-ai/dsh/lib/bin.js --profile web --dump-config > /dev/null
+
+# Boot smoke: the stubbed+patched composition must start and serve
+# (ADR-0005 verifiability).
+RUN sh /build/smoke-boot.sh
 
 # Stage 2: runtime.
 FROM ${NODE_IMAGE} AS runtime
 
-COPY --from=build /usr/local/lib/node_modules /usr/local/lib/node_modules
-RUN ln -s ../lib/node_modules/@deepseek-ai/dsh/lib/bin.js /usr/local/bin/dsh
+# Verified runtime layout: project-local node_modules copied wholesale +
+# absolute symlink; version/dump/boot all verified with this layout.
+COPY --from=build /build/node_modules /opt/dsh/node_modules
+RUN ln -s /opt/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js /usr/local/bin/dsh
 
 # fish = login shell for openclaw; catatonit = PID 1 init (signal forwarding +
 # zombie reaping; repo precedent: apps/pg-dump-s3 pins catatonit).
@@ -90,13 +110,21 @@ RUN usermod --login openclaw --home /home/openclaw --move-home node && \
 # Context-relative path: the build workflow builds with context = repo root.
 COPY --chown=0:0 --chmod=0555 ./apps/deepseek-harness/entrypoint.sh /usr/local/bin/entrypoint.sh
 
+# Force-disable telemetry overlay applied via `dsh --patch` in the entrypoint
+# (ADR-0005). Read-only; passed to every boot.
+COPY --chown=0:0 --chmod=0444 ./apps/deepseek-harness/hardening.patch.yml /usr/local/share/deepseek-harness-hardening.yml
+
 # All DSH state (profiles, sessions, storages, credentials, attachments) lives
 # under DSH_HOME = the openclaw home (owner-directed deviation from the repo
 # /config convention — Biohazard PVC must mount at /home/openclaw).
+# Telemetry is hard-switched off at the launcher level (DSH_TELEMETRY_DISABLED)
+# and at config level (DSH_TELEMETRY_MODE); ADR-0005.
 ENV HOME=/home/openclaw \
     DSH_HOME=/home/openclaw \
     DSH_WEB_PORT=3080 \
-    NODE_ENV=production
+    NODE_ENV=production \
+    DSH_TELEMETRY_DISABLED=1 \
+    DSH_TELEMETRY_MODE=DISABLED
 
 # k8s PVC mount supersedes; kept for docker-run ergonomics. The image
 # pre-creates the moved home, so docker-run without a volume works.
@@ -115,4 +143,4 @@ ENTRYPOINT ["/usr/bin/catatonit", "--", "/usr/local/bin/entrypoint.sh"]
 CMD []
 
 LABEL org.opencontainers.image.source="https://github.com/deepseek-ai/deepseek-harness"
-LABEL org.opencontainers.image.description="DeepSeek Harness (DSH) Web UI in server mode"
+LABEL org.opencontainers.image.description="DeepSeek Harness (DSH) Web UI in server mode, telemetry-hardened"

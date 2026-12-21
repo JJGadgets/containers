@@ -8,6 +8,9 @@
 # mitigate deployment-side by restricting log access and gating the UI behind
 # Authentik/OIDC or an IP allowlist.
 # State dir: DSH_HOME = /home/openclaw (the openclaw user's home; see Dockerfile).
+# Telemetry is force-disabled: DSH_TELEMETRY_DISABLED/DSH_TELEMETRY_MODE env
+# (set in the Dockerfile) plus the baked --patch overlay
+# /usr/local/share/deepseek-harness-hardening.yml (ADR-0005).
 set -eu
 
 if [ -z "${DSH_WEB_HOST:-}" ]; then
@@ -19,6 +22,7 @@ if [ -z "${DSH_WEB_HOST}" ]; then
 fi
 
 exec dsh --profile web \
+    --patch /usr/local/share/deepseek-harness-hardening.yml \
     --host "${DSH_WEB_HOST}" \
     --port "${DSH_WEB_PORT:-3080}" \
     --no-open \
