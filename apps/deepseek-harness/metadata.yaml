@@ -1,0 +1,16 @@
+---
+app: deepseek-harness
+base: false
+channels:
+  - &c
+    name: stable
+    platforms:
+      - "linux/amd64"
+      # - "linux/arm64"
+    stable: true
+    tests:
+      enabled: false # TODO: pass env vars and/or args to dgoss run tests
+      # type: web
+  # - <<: *c
+  #   name: beta
+  #   stable: false
