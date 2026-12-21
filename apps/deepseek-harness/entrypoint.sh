@@ -7,6 +7,7 @@
 # NOTE: DSH prints a launch-token URL to stdout on every boot (container logs);
 # mitigate deployment-side by restricting log access and gating the UI behind
 # Authentik/OIDC or an IP allowlist.
+# State dir: DSH_HOME = /home/openclaw (the openclaw user's home; see Dockerfile).
 set -eu
 
 if [ -z "${DSH_WEB_HOST:-}" ]; then

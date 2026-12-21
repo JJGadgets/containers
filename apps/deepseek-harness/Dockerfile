@@ -3,6 +3,8 @@
 
 # DeepSeek Harness (DSH) Web UI in server mode: headless dsh web serving the
 # browser GUI for deployment behind a reverse proxy (Biohazard homelab cluster).
+# Runs as the openclaw user (node image UID/GID 1000 renamed) with fish as the
+# login shell; all DSH state lives under the openclaw home (DSH_HOME).
 # Pin the multi-arch manifest list digest of node:24.24.0-trixie-slim
 # (satisfies DSH engines '^24.22.3 || >=26.13.1'). Renovate bumps this pin.
 ARG NODE_IMAGE=docker.io/library/node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
@@ -33,22 +35,36 @@ FROM ${NODE_IMAGE} AS runtime
 COPY --from=build /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/@deepseek-ai/dsh/lib/bin.js /usr/local/bin/dsh
 
-# Repo convention: persistent config lives at /config (DSH_HOME).
-RUN mkdir -p /config && chown 1000:1000 /config
+# fish = login shell for openclaw; version pinned to trixie index.
+RUN apt-get update && apt-get install -y --no-install-recommends fish=4.0.2-1 && rm -rf /var/lib/apt/lists/*
+
+# Rename the node image's built-in UID/GID 1000 user to openclaw per owner
+# request; UID/GID numerics unchanged. usermod -m moves /home/node to
+# /home/openclaw (valid only with -d); fish's postinst registers /usr/bin/fish
+# in /etc/shells, so the login shell is set after the rename.
+RUN usermod --login openclaw --home /home/openclaw --move-home node && \
+    groupmod --new-name openclaw node && \
+    usermod --shell /usr/bin/fish openclaw && \
+    getent passwd 1000 | grep -q '^openclaw:'
 
 # Entrypoint resolves the concrete bind address (DSH rejects wildcard hosts).
 # Context-relative path: the build workflow builds with context = repo root.
 COPY --chown=0:0 --chmod=0555 ./apps/deepseek-harness/entrypoint.sh /usr/local/bin/entrypoint.sh
 
-ENV HOME=/config \
-    DSH_HOME=/config \
+# All DSH state (profiles, sessions, storages, credentials, attachments) lives
+# under DSH_HOME = the openclaw home (owner-directed deviation from the repo
+# /config convention — Biohazard PVC must mount at /home/openclaw).
+ENV HOME=/home/openclaw \
+    DSH_HOME=/home/openclaw \
     DSH_WEB_PORT=3080 \
     NODE_ENV=production
 
-VOLUME ["/config"]
+# k8s PVC mount supersedes; kept for docker-run ergonomics. The image
+# pre-creates the moved home, so docker-run without a volume works.
+VOLUME ["/home/openclaw"]
 EXPOSE 3080
 
-# The node image's built-in non-root user (UID/GID 1000).
+# Numeric UID/GID preserved through the rename (runAsNonRoot-safe).
 USER 1000:1000
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
