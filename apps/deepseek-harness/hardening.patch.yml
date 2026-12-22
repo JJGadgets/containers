@@ -1,0 +1,14 @@
+# Loader patch overlay applied after the profile layer via `dsh --patch` in
+# the entrypoint. Force-disables every telemetry/analytics row in the web
+# composition. Unknown ids are skipped with diagnostics (verified), so this
+# stays safe across DSH version bumps.
+- id: session-log-deepseek
+  disabled: true
+- id: plugin-package-inventory-deepseek
+  disabled: true
+- id: session-telemetry-otel
+  disabled: true
+- id: product-analytics
+  disabled: true
+- id: desktop-product-telemetry
+  disabled: true
