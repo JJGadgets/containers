@@ -1,6 +1,6 @@
 # pg-backup image for r2-backup.yaml: pg_dumpall + age (PQC) + rclone (crypt -> R2). The owner builds and pushes it out-of-band.
 # Pin the multi-arch manifest list digest of alpine:3.25. Renovate bumps this pin.
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 # postgresql18-client ships pg_dumpall/psql. age 1.4.0: age-keygen defaults to PQ keys; AGE_PQC_REQUIRED=YES below enforces PQ-only (fail closed). rclone lags upstream by days in apk.
 RUN apk add --no-cache ca-certificates catatonit=0.2.1-r0 postgresql18-client=18.7-r1 age=1.4.0-r0 rclone=1.76.0-r0
 # Alpine ships busybox adduser/addgroup, not shadow's useradd.
